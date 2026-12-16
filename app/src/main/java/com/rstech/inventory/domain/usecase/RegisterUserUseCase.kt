@@ -28,7 +28,7 @@ class RegisterUserUseCase(
             name = name,
             username = username,
             age = age,
-            email = email
+            email = email,
         )
 
         return userRepository.registerUser(newUser, password)

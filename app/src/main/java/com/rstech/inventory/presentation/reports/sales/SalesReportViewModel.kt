@@ -1,9 +1,11 @@
 package com.rstech.inventory.presentation.reports.sales
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rstech.inventory.domain.repository.SaleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,8 +20,10 @@ class SalesReportViewModel @Inject constructor(
     private val saleRepository: SaleRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SalesReportUiState())
+    private val _uiState = MutableStateFlow(SalesReportUiState(isLoading = true))
     val uiState: StateFlow<SalesReportUiState> = _uiState.asStateFlow()
+
+    private var loadJob: Job? = null
 
     init {
         loadSales()
@@ -40,12 +44,20 @@ class SalesReportViewModel @Inject constructor(
         loadSales()
     }
 
+    fun retry() {
+        loadSales()
+    }
+
     private fun loadSales() {
         val currentState = _uiState.value
         val (start, end) = calculateDateRanges(currentState.filterType, currentState.selectedDate)
 
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true)
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                errorMessage = null
+            )
 
             saleRepository.getSalesStream(
                 startDate = start,
@@ -53,37 +65,51 @@ class SalesReportViewModel @Inject constructor(
                 paymentMethod = currentState.paymentMethod
             )
                 .catch { e ->
+                    Log.e("SalesReportVM", "Error en stream de ventas", e)
+                    val detail = e.localizedMessage ?: e.message ?: "sin mensaje"
                     _uiState.value = _uiState.value.copy(
+                        sales = emptyList(),
+                        grandTotal = 0.0,
                         isLoading = false,
-                        errorMessage = e.message ?: "Error al cargar las ventas"
+                        errorMessage = "[Stream] ${e::class.java.simpleName}: $detail"
                     )
                 }
                 .collect { salesList ->
-                    // Mapeamos los modelos de dominio asegurando la estructura correcta
-                    val reportItems = salesList.map { sale ->
-                        SaleReportItem(
-                            id = sale.id,
-                            date = sale.date ?: Date(),
-                            paymentMethod = sale.paymentMethod,
-                            total = sale.total,
-                            products = sale.items.map { item ->
-                                SaleDetailItem(
-                                    name = item.name, // 🟢 Cambiado a 'name' (o 'nombre' según tu SaleItem)
-                                    quantity = item.quantity,
-                                    price = item.price,
-                                    subtotal = item.subtotal
-                                )
-                            }
+                    try {
+                        val reportItems = salesList.map { sale ->
+                            SaleReportItem(
+                                id = sale.id,
+                                date = sale.date ?: Date(),
+                                paymentMethod = sale.paymentMethod,
+                                total = sale.total,
+                                products = sale.items.map { item ->
+                                    SaleDetailItem(
+                                        name = item.name,
+                                        quantity = item.quantity,
+                                        price = item.price,
+                                        subtotal = item.subtotal
+                                    )
+                                }
+                            )
+                        }
+
+                        val total = reportItems.sumOf { it.total }
+                        _uiState.value = _uiState.value.copy(
+                            sales = reportItems,
+                            grandTotal = total,
+                            isLoading = false,
+                            errorMessage = null
+                        )
+                    } catch (e: Exception) {
+                        Log.e("SalesReportVM", "Error al mapear ventas", e)
+                        val detail = e.localizedMessage ?: e.message ?: "sin mensaje"
+                        _uiState.value = _uiState.value.copy(
+                            sales = emptyList(),
+                            grandTotal = 0.0,
+                            isLoading = false,
+                            errorMessage = "[Map] ${e::class.java.simpleName}: $detail"
                         )
                     }
-
-                    val total = reportItems.sumOf { it.total }
-                    _uiState.value = _uiState.value.copy(
-                        sales = reportItems,
-                        grandTotal = total,
-                        isLoading = false,
-                        errorMessage = null
-                    )
                 }
         }
     }

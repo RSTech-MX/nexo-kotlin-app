@@ -15,6 +15,8 @@ data class ProductDto(
     @get:PropertyName("stock_minimo") @set:PropertyName("stock_minimo") var stockMinimo: Int = 0,
     @get:PropertyName("unidad") @set:PropertyName("unidad") var unidad: String = "unidad",
     @get:PropertyName("descripcion") @set:PropertyName("descripcion") var descripcion: String = "",
+    @get:PropertyName("creado_por_id") @set:PropertyName("creado_por_id") var creadoPorId: String = "",
+    @get:PropertyName("creado_por_nombre") @set:PropertyName("creado_por_nombre") var creadoPorNombre: String = "",
     @get:PropertyName("activo") @set:PropertyName("activo") var activo: Boolean = true,
     @get:PropertyName("fecha_creacion") @set:PropertyName("fecha_creacion") var fechaCreacion: Timestamp? = null,
     @get:PropertyName("fecha_actualizacion") @set:PropertyName("fecha_actualizacion") var fechaActualizacion: Timestamp? = null
@@ -33,6 +35,8 @@ fun ProductDto.toDomain(): Product {
         unit = unidad.ifBlank { "unidad" },
         description = descripcion,
         isActive = activo,
+        createdById = creadoPorId,
+        createdByName = creadoPorNombre,
         createdAt = fechaCreacion?.toDate(),
         updatedAt = fechaActualizacion?.toDate()
     )
@@ -51,6 +55,8 @@ fun Product.toDto(): ProductDto {
         unidad = unit.ifBlank { "unidad" },
         descripcion = description,
         activo = isActive,
+        creadoPorId = createdById,
+        creadoPorNombre = createdByName,
         fechaCreacion = createdAt?.let { Timestamp(it) },
         fechaActualizacion = updatedAt?.let { Timestamp(it) }
     )

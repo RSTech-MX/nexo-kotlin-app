@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.sp
 import com.rstech.inventory.core.ui.components.Logo
 import com.rstech.inventory.presentation.home.HomeUiState
 
-
 private val DrawerDark = Color(0xFF0D2B21)
 private val DrawerLime = Color(0xFFB7F25C)
 private val DrawerMuted = Color(0xFFB2C2BC)
@@ -34,6 +33,7 @@ fun MainDrawer(
     onProductRegister: (() -> Unit)? = null,
     onPurchaseRegister: (() -> Unit)? = null,
     onInventory: (() -> Unit)? = null,
+    onSalesHistory: (() -> Unit)? = null,
     openReport: (() -> Unit)? = null,
     onUsers: (() -> Unit)? = null,
     onSettings: (() -> Unit)? = null,
@@ -86,23 +86,23 @@ fun MainDrawer(
                         onTap = {}
                     )
                     DrawerItem(
-                        icon = Icons.Rounded.AttachMoney,
+                        Icons.Rounded.Person,
                         label = "Perfil",
                         selected = false,
                         onTap = onProfile
                     )
                     DrawerItem(
-                        icon = Icons.Rounded.AttachMoney,
+                        icon = Icons.Rounded.Add,
                         label = "Registrar Nuevo Producto",
                         selected = false,
                         onTap = onProductRegister
                     )
-                    DrawerItem(
+                    /*DrawerItem(
                         icon = Icons.Rounded.AttachMoney,
                         label = "Registrar Nueva compra",
                         selected = false,
                         onTap = onPurchaseRegister
-                    )
+                    )*/
                     DrawerItem(
                         icon = Icons.Outlined.Inventory2,
                         label = "Inventario",
@@ -110,13 +110,19 @@ fun MainDrawer(
                         onTap = onInventory
                     )
                     DrawerItem(
-                        icon = Icons.Outlined.Inventory2,
+                        icon = Icons.Outlined.AttachMoney,
+                        label = "Ventas",
+                        selected = false,
+                        onTap = onSalesHistory
+                    )
+                    DrawerItem(
+                        icon = Icons.Outlined.Assessment,
                         label = "Reportes",
                         selected = false,
                         onTap = openReport
                     )
                     DrawerItem(
-                        icon = Icons.Outlined.Inventory2,
+                        icon = Icons.Outlined.Group,
                         label = "Usuarios",
                         selected = false,
                         onTap = onUsers

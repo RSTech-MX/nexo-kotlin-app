@@ -15,5 +15,7 @@ data class Product(
     val description: String = "",
     val isActive: Boolean = true,
     val createdAt: Date? = null,
-    val updatedAt: Date? = null
+    val updatedAt: Date? = null,
+    val createdById: String = "",
+    val createdByName: String = "",
 )

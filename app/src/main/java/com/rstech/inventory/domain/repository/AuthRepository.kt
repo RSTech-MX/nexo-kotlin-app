@@ -1,6 +1,5 @@
 package com.rstech.inventory.domain.repository
 
-import com.rstech.inventory.domain.model.User
 import kotlinx.coroutines.flow.Flow
 
 interface AuthRepository {
@@ -13,6 +12,12 @@ interface AuthRepository {
 
     // Iniciar sesión con correo y contraseña
     suspend fun login(email: String, password: String): Result<Unit>
+
+    // Iniciar sesión o registrar con cuenta de Google
+    suspend fun loginWithGoogle(idToken: String): Result<Unit>
+
+    // Enviar correo para restablecer contraseña
+    suspend fun sendPasswordReset(email: String): Result<Unit>
 
     // Registrar nuevo usuario
     suspend fun registrarUsuario(

@@ -1,6 +1,7 @@
 package com.rstech.inventory.presentation.products
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.auth.FirebaseAuth
 import com.rstech.inventory.domain.model.Product
 import com.rstech.inventory.domain.usecase.AddProductUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -16,7 +17,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ProductRegisterViewModel @Inject constructor(
-    private val addProductUseCase: AddProductUseCase
+    private val addProductUseCase: AddProductUseCase,
+    private val firebaseAuth: FirebaseAuth,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProductRegisterUiState())
@@ -108,6 +110,12 @@ class ProductRegisterViewModel @Inject constructor(
             try {
                 _uiState.update { it.copy(isSaving = true) }
 
+                val firebaseUser = firebaseAuth.currentUser
+                val currentUserId = firebaseUser?.uid.orEmpty()
+                val currentUsername = firebaseUser?.displayName
+                    ?.takeIf { it.isNotBlank() }
+                    ?: firebaseUser?.email?.substringBefore("@").orEmpty()
+
                 val product = Product(
                     name = current.name.trim(),
                     sku = current.sku.trim(),
@@ -117,7 +125,9 @@ class ProductRegisterViewModel @Inject constructor(
                     stock = quantityInt,
                     minStock = minStockInt,
                     unit = current.unit.trim().ifBlank { "unidad" },
-                    description = current.description.trim()
+                    description = current.description.trim(),
+                    createdById = currentUserId,
+                    createdByName = currentUsername
                 )
 
                 val result = addProductUseCase(product)

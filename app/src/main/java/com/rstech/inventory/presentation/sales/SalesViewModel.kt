@@ -7,8 +7,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.Timestamp
-import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.rstech.inventory.data.session.ActiveBusinessProvider
 import com.rstech.inventory.domain.repository.ProductRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,8 +38,8 @@ data class CartItem(
 @HiltViewModel
 class SalesViewModel @Inject constructor(
     private val productRepository: ProductRepository,
-    private val firestore: FirebaseFirestore,
-    private val auth: FirebaseAuth
+    private val activeBusinessProvider: ActiveBusinessProvider,
+    private val firestore: FirebaseFirestore
 ) : ViewModel() {
 
     private val _carrito = mutableStateMapOf<String, CartItem>()
@@ -64,7 +65,6 @@ class SalesViewModel @Inject constructor(
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                // Usamos getProductsStream() tal como está definido en tu ProductRepositoryImpl
                 productRepository.getProductsStream()
                     .catch { e ->
                         e.printStackTrace()
@@ -74,7 +74,7 @@ class SalesViewModel @Inject constructor(
                         _productos.value = list.map { prod ->
                             ProductItem(
                                 id = prod.id,
-                                nombre = prod.name,    // Mapeado con las propiedades de tu modelo Domain
+                                nombre = prod.name,
                                 precio = prod.price,
                                 stock = prod.stock
                             )
@@ -119,9 +119,9 @@ class SalesViewModel @Inject constructor(
 
     suspend fun cobrar(): Result<Unit> {
         return try {
-            val uid = auth.currentUser?.uid ?: throw Exception("Usuario no autenticado")
+            val businessContext = activeBusinessProvider.getContext().getOrThrow()
+            val businessDoc = firestore.collection("usuarios").document(businessContext.ownerId)
 
-            // Estructura para guardar en Firestore
             val productosMap = _carrito.mapKeys { it.key }.mapValues { entry ->
                 mapOf(
                     "nombre" to entry.value.nombre,
@@ -134,25 +134,24 @@ class SalesViewModel @Inject constructor(
                 "productos" to productosMap,
                 "total" to total,
                 "metodoPago" to metodoPago,
+                "vendedorId" to businessContext.currentUserId,
+                "vendedorNombre" to businessContext.currentUserName,
                 "fecha" to Timestamp.now()
             )
 
-            // 1. Guardar la venta en la subcolección del usuario
-            firestore.collection("usuarios").document(uid)
-                .collection("ventas").add(ventaData).await()
+            businessDoc.collection("ventas").add(ventaData).await()
 
-            // 2. Actualizar (restar) el stock de cada producto comprado en Firestore
             val batch = firestore.batch()
             for ((productId, cartItem) in _carrito) {
-                val productRef = firestore.collection("usuarios").document(uid)
-                    .collection("productos").document(productId)
-
-                // Resta la cantidad vendida al stock actual de forma segura y atómica
-                batch.update(productRef, "cantidad", com.google.firebase.firestore.FieldValue.increment(-cartItem.cantidad.toLong()))
+                val productRef = businessDoc.collection("productos").document(productId)
+                batch.update(
+                    productRef,
+                    "cantidad",
+                    FieldValue.increment(-cartItem.cantidad.toLong())
+                )
             }
             batch.commit().await()
 
-            // 3. Limpiar carrito y restablecer estados
             _carrito.clear()
             total = 0.0
             metodoPago = ""

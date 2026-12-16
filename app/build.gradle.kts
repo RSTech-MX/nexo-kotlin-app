@@ -62,7 +62,7 @@ dependencies {
 
     implementation("androidx.compose.material:material-icons-extended")
 
-    implementation("androidx.compose.material:material-icons-extended:1.6.8")
+    //mplementation("androidx.compose.material:material-icons-extended:1.6.8")
 
     implementation("io.coil-kt:coil-compose:2.6.0")
 
@@ -81,4 +81,9 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+
+    // Credential Manager y Google Sign-In
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 }

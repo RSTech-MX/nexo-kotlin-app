@@ -1,14 +1,28 @@
 package com.rstech.inventory.presentation.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.NoteAlt
 import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachMoney
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.*
@@ -16,23 +30,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rstech.inventory.core.ui.components.Logo
-import com.rstech.inventory.presentation.home.components.MainDrawer
-import kotlinx.coroutines.launch
-import com.rstech.inventory.presentation.home.components.BalanceCard
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.rstech.inventory.presentation.home.components.ActionCard
+import com.rstech.inventory.core.ui.components.Logo
 import com.rstech.inventory.presentation.components.CalculatorDialog
-import com.rstech.inventory.presentation.home.HomeViewModel
+import com.rstech.inventory.presentation.home.components.ActionCard
+import com.rstech.inventory.presentation.home.components.BalanceCard
+import com.rstech.inventory.presentation.home.components.MainDrawer
 import com.rstech.inventory.presentation.notes.NotesViewModel
 import com.rstech.inventory.presentation.notes.components.NotesList
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-
+import kotlinx.coroutines.launch
 
 private val GreenColor = Color(0xFF173D30)
 private val LimeColor = Color(0xFFB7F25C)
@@ -51,6 +64,7 @@ fun HomeScreen(
     onNavigateToProfile: () -> Unit = {},
     onNavigateToProductRegister: () -> Unit = {},
     onNavigateToInventory: () -> Unit = {},
+    onNavigateToSalesHistory: () -> Unit = {},
     onNavigateToUsers: () -> Unit = {},
     onNavigateToSales: () -> Unit = {},
     onNavigateToNotes: () -> Unit = {},
@@ -62,7 +76,6 @@ fun HomeScreen(
     onNavigateToPurchaseRegister: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    // Recolectamos el estado del ViewModel de notas de forma limpia
     val notasList by notesViewModel.notas.collectAsState()
     val isLoadingNotes by notesViewModel.isLoading.collectAsState()
 
@@ -70,6 +83,12 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
 
     var showCalculatorDialog by remember { mutableStateOf(false) }
+    var isFabExpanded by remember { mutableStateOf(false) }
+
+    val rotationAngle by animateFloatAsState(
+        targetValue = if (isFabExpanded) 45f else 0f,
+        label = "fab_rotation"
+    )
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -80,6 +99,7 @@ fun HomeScreen(
                 onProductRegister = { scope.launch { drawerState.close() }; onNavigateToProductRegister() },
                 onPurchaseRegister = { scope.launch { drawerState.close() }; onNavigateToPurchaseRegister() },
                 onInventory = { scope.launch { drawerState.close() }; onNavigateToInventory() },
+                onSalesHistory = { scope.launch { drawerState.close() }; onNavigateToSalesHistory() },
                 openReport = { scope.launch { drawerState.close() }; onOpenReport() },
                 onUsers = { scope.launch { drawerState.close() }; onNavigateToUsers() },
                 onSettings = { scope.launch { drawerState.close() }; onSettings() },
@@ -141,6 +161,24 @@ fun HomeScreen(
                         scrolledContainerColor = Color.White
                     )
                 )
+            },
+            floatingActionButton = {
+                QuickCreateFabMenu(
+                    expanded = isFabExpanded,
+                    onToggle = { isFabExpanded = !isFabExpanded },
+                    onAddNote = {
+                        isFabExpanded = false
+                        onNavigateToNotes()
+                    },
+                    onAddPurchase = {
+                        isFabExpanded = false
+                        onNavigateToPurchaseRegister()
+                    },
+                    onAddProduct = {
+                        isFabExpanded = false
+                        onNavigateToProductRegister()
+                    }
+                )
             }
         ) { innerPadding ->
             Box(
@@ -156,7 +194,7 @@ fun HomeScreen(
                 ) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 28.dp, bottom = 110.dp),
+                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 28.dp, bottom = 120.dp),
                         verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
                         item {
@@ -200,6 +238,32 @@ fun HomeScreen(
                         item {
                             BalanceCard(viewModel = balanceViewModel)
                             Spacer(modifier = Modifier.height(24.dp))
+                        }
+
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Acciones rápidas",
+                                        style = TextStyle(
+                                            color = TextColor,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    )
+                                    Text(
+                                        text = "Todo lo que necesitas, a un toque",
+                                        style = TextStyle(
+                                            color = MutedColor,
+                                            fontSize = 13.sp
+                                        )
+                                    )
+                                    Spacer(modifier = Modifier.height(24.dp))
+                                }
+                            }
                         }
 
                         // --- Fila 1: Nueva venta y Nueva compra ---
@@ -255,11 +319,13 @@ fun HomeScreen(
                                         icon = Icons.Outlined.Calculate,
                                         color = Color(0xFF8055A3),
                                         background = Color(0xFFF1E6F9),
-                                        onTap = { showCalculatorDialog = true }                                    )
+                                        onTap = { showCalculatorDialog = true }
+                                    )
                                 }
                             }
                             Spacer(modifier = Modifier.height(24.dp))
                         }
+
                         // --- Sección de Notas Recientes ---
                         item {
                             Spacer(modifier = Modifier.height(8.dp))
@@ -305,7 +371,7 @@ fun HomeScreen(
                         // --- Componente de la lista de notas recientes conectada al ViewModel ---
                         item {
                             NotesList(
-                                notes = notasList.take(3), // Muestra solo las 3 más recientes en el Home
+                                notes = notasList.take(3),
                                 isLoading = isLoadingNotes,
                                 errorMessage = null,
                                 onCreate = { onNavigateToNotes() },
@@ -314,13 +380,141 @@ fun HomeScreen(
                         }
                     }
                 }
+
+                // Velo semitransparente para cerrar el menú al tocar fuera
+                if (isFabExpanded) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.25f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                isFabExpanded = false
+                            }
+                    )
+                }
+
                 if (showCalculatorDialog) {
                     CalculatorDialog(
                         onDismiss = { showCalculatorDialog = false }
                     )
                 }
-
             }
+        }
+    }
+}
+
+@Composable
+private fun QuickCreateFabMenu(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onAddNote: () -> Unit,
+    onAddPurchase: () -> Unit,
+    onAddProduct: () -> Unit
+) {
+    val iconRotation by animateFloatAsState(
+        targetValue = if (expanded) 45f else 0f,
+        label = "quick_fab_rotation"
+    )
+
+    Column(
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 }
+        ) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FabOptionItem(
+                    label = "Agregar nota",
+                    icon = Icons.Outlined.NoteAdd,
+                    iconTint = Color(0xFF99701D),
+                    badgeBg = Color(0xFFFFF1C9),
+                    onClick = onAddNote
+                )
+                FabOptionItem(
+                    label = "Nueva compra",
+                    icon = Icons.Outlined.ShoppingCart,
+                    iconTint = Color(0xFF386BAA),
+                    badgeBg = Color(0xFFE3EFFC),
+                    onClick = onAddPurchase
+                )
+                FabOptionItem(
+                    label = "Agregar producto",
+                    icon = Icons.Outlined.Inventory2,
+                    iconTint = Color(0xFF237552),
+                    badgeBg = Color(0xFFDFF6E9),
+                    onClick = onAddProduct
+                )
+            }
+        }
+
+        FloatingActionButton(
+            onClick = onToggle,
+            shape = CircleShape,
+            containerColor = GreenColor,
+            contentColor = Color.White,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
+        ) {
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.Close else Icons.Rounded.Add,
+                contentDescription = if (expanded) "Cerrar opciones" else "Más opciones",
+                modifier = Modifier
+                    .size(26.dp)
+                    .rotate(if (expanded) 0f else iconRotation)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FabOptionItem(
+    label: String,
+    icon: ImageVector,
+    iconTint: Color,
+    badgeBg: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = Color.White,
+            shadowElevation = 3.dp,
+            modifier = Modifier.clickable(onClick = onClick)
+        ) {
+            Text(
+                text = label,
+                style = TextStyle(
+                    color = TextColor,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+            )
+        }
+
+        SmallFloatingActionButton(
+            onClick = onClick,
+            shape = CircleShape,
+            containerColor = badgeBg,
+            contentColor = iconTint,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

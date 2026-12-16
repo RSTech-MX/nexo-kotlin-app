@@ -1,31 +1,32 @@
 package com.rstech.inventory.data.repository
 
 import com.google.firebase.Timestamp
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.rstech.inventory.data.remote.dto.PurchaseDto
 import com.rstech.inventory.data.remote.dto.toDomain
+import com.rstech.inventory.data.session.ActiveBusinessProvider
 import com.rstech.inventory.domain.model.Purchase
 import com.rstech.inventory.domain.repository.PurchaseRepository
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 
 class PurchaseRepositoryImpl @Inject constructor(
-    private val auth: FirebaseAuth,
+    private val activeBusinessProvider: ActiveBusinessProvider,
     private val firestore: FirebaseFirestore
 ) : PurchaseRepository {
 
-    private val currentUid: String
-        get() = auth.currentUser?.uid ?: throw IllegalStateException("Usuario no autenticado")
-
-    private val purchasesRef
-        get() = firestore.collection("usuarios").document(currentUid).collection("compras")
+    private suspend fun purchasesCollection() =
+        firestore.collection("usuarios")
+            .document(activeBusinessProvider.getOwnerId().getOrThrow())
+            .collection("compras")
 
     override suspend fun addPurchase(purchase: Purchase): Result<Unit> = runCatching {
+        val context = activeBusinessProvider.getContext().getOrThrow()
         val purchaseData = hashMapOf<String, Any?>(
             "fecha de compra" to purchase.fechaCompra,
             "descripcion" to purchase.descripcion,
@@ -39,34 +40,55 @@ class PurchaseRepositoryImpl @Inject constructor(
             "folio fiscal" to purchase.folioFiscal,
             "set" to purchase.set,
             "imagen" to purchase.imagen,
+            "creado_por_id" to context.currentUserId,
+            "creado_por_nombre" to context.currentUserName,
             "fecha" to Timestamp.now()
         )
-        purchasesRef.add(purchaseData).await()
+        firestore.collection("usuarios")
+            .document(context.ownerId)
+            .collection("compras")
+            .add(purchaseData)
+            .await()
     }
 
     override fun getPurchasesStream(): Flow<List<Purchase>> = callbackFlow {
-        val listener = purchasesRef
-            .orderBy("fecha", Query.Direction.DESCENDING)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    close(error)
-                    return@addSnapshotListener
+        var listener: com.google.firebase.firestore.ListenerRegistration? = null
+
+        val job = launch {
+            try {
+                val ref = purchasesCollection()
+                    .orderBy("fecha", Query.Direction.DESCENDING)
+
+                listener = ref.addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+
+                    val purchases = snapshot?.documents?.mapNotNull { doc ->
+                        try {
+                            val dto = doc.toObject(PurchaseDto::class.java)
+                            dto?.id = doc.id
+                            dto?.toDomain()
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } ?: emptyList()
+
+                    trySend(purchases)
                 }
-
-                val purchases = snapshot?.documents?.mapNotNull { doc ->
-                    val dto = doc.toObject(PurchaseDto::class.java)
-                    dto?.id = doc.id
-                    dto?.toDomain()
-                } ?: emptyList()
-
-                trySend(purchases)
+            } catch (_: Exception) {
+                trySend(emptyList())
             }
+        }
 
-        awaitClose { listener.remove() }
+        awaitClose {
+            listener?.remove()
+            job.cancel()
+        }
     }
-
     override suspend fun getAllPurchases(): Result<List<Purchase>> = runCatching {
-        val snapshot = purchasesRef
+        val snapshot = purchasesCollection()
             .orderBy("fecha", Query.Direction.DESCENDING)
             .get()
             .await()

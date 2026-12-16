@@ -1,54 +1,69 @@
 package com.rstech.inventory.data.repository
 
+import android.util.Log
 import com.google.firebase.Timestamp
-import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
-import com.rstech.inventory.data.remote.dto.SaleDto
 import com.rstech.inventory.data.remote.dto.SaleItemDto
 import com.rstech.inventory.data.remote.dto.toDomain
+import com.rstech.inventory.data.session.ActiveBusinessProvider
 import com.rstech.inventory.domain.model.Sale
 import com.rstech.inventory.domain.model.SaleItem
 import com.rstech.inventory.domain.repository.SaleRepository
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Date
 import javax.inject.Inject
 
 class SaleRepositoryImpl @Inject constructor(
-    private val auth: FirebaseAuth,
+    private val activeBusinessProvider: ActiveBusinessProvider,
     private val firestore: FirebaseFirestore
 ) : SaleRepository {
 
-    private val currentUid: String
-        get() = auth.currentUser?.uid ?: throw IllegalStateException("Usuario no autenticado")
+    private suspend fun businessDoc() =
+        firestore.collection("usuarios")
+            .document(activeBusinessProvider.getOwnerId().getOrThrow())
 
-    private val salesRef
-        get() = firestore.collection("usuarios").document(currentUid).collection("ventas")
-
-    private val productsRef
-        get() = firestore.collection("usuarios").document(currentUid).collection("productos")
+    private suspend fun salesCollection() =
+        businessDoc().collection("ventas")
 
     override suspend fun registerSale(
         items: List<SaleItem>,
         total: Double,
         paymentMethod: String
     ): Result<Unit> = runCatching {
-        val newSaleRef = salesRef.document()
+        val context = activeBusinessProvider.getContext().getOrThrow()
+        val ownerBusinessDoc = firestore.collection("usuarios").document(context.ownerId)
+        val ownerSalesRef = ownerBusinessDoc.collection("ventas")
+        val ownerProductsRef = ownerBusinessDoc.collection("productos")
+
+        val newSaleRef = ownerSalesRef.document()
+
+        val productosMap = items.associate { item ->
+            item.productId to hashMapOf(
+                "nombre" to item.name,
+                "precio" to item.price,
+                "cantidad" to item.quantity,
+                "subtotal" to item.subtotal
+            )
+        }
 
         val saleData = hashMapOf(
+            "productos" to productosMap,
             "total" to total,
-            "metodo_pago" to paymentMethod,
-            "fecha" to Timestamp.now(),
-            "cantidad_productos" to items.size
+            "metodoPago" to paymentMethod,
+            "vendedorId" to context.currentUserId,
+            "vendedorNombre" to context.currentUserName,
+            "fecha" to Timestamp.now()
         )
 
         newSaleRef.set(saleData).await()
 
         for (item in items) {
-            val productDocRef = productsRef.document(item.productId)
+            val productDocRef = ownerProductsRef.document(item.productId)
 
             firestore.runTransaction { transaction ->
                 val snapshot = transaction.get(productDocRef)
@@ -64,16 +79,6 @@ class SaleRepositoryImpl @Inject constructor(
                 }
 
                 transaction.update(productDocRef, "cantidad", currentStock - item.quantity)
-
-                val detailRef = newSaleRef.collection("detalle").document()
-                val detailData = hashMapOf(
-                    "producto_id" to item.productId,
-                    "nombre" to item.name,
-                    "precio" to item.price,
-                    "cantidad" to item.quantity,
-                    "subtotal" to (item.price * item.quantity)
-                )
-                transaction.set(detailRef, detailData)
             }.await()
         }
     }
@@ -82,32 +87,38 @@ class SaleRepositoryImpl @Inject constructor(
         startDate: Date,
         endDate: Date,
         paymentMethod: String
-    ): Flow<List<Sale>> = callbackFlow {
-        var query: Query = salesRef
-            .whereGreaterThanOrEqualTo("fecha", Timestamp(startDate))
-            .whereLessThan("fecha", Timestamp(endDate))
+    ): Flow<List<Sale>> = flow {
+        try {
+            val ownerId = withTimeoutOrNull(5_000L) {
+                activeBusinessProvider.getOwnerId().getOrThrow()
+            } ?: throw IllegalStateException("Tiempo agotado obteniendo ownerId")
 
-        if (paymentMethod != "Todos") {
-            query = query.whereEqualTo("metodo_pago", paymentMethod)
-        }
+            val query: Query = firestore.collection("usuarios")
+                .document(ownerId)
+                .collection("ventas")
+                .whereGreaterThanOrEqualTo("fecha", Timestamp(startDate))
+                .whereLessThan("fecha", Timestamp(endDate))
+                .orderBy("fecha", Query.Direction.DESCENDING)
 
-        val listener = query.orderBy("fecha", Query.Direction.DESCENDING)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    close(error)
-                    return@addSnapshotListener
+            val snapshot = query.get().await()
+
+            val salesList = snapshot.documents.mapNotNull { doc ->
+                try {
+                    mapDocumentToSale(doc, fallbackToSubcollection = false)
+                } catch (e: Exception) {
+                    Log.e("SaleRepo", "Error mapeando documento ${doc.id}", e)
+                    null
                 }
-
-                val salesList = snapshot?.documents?.mapNotNull { doc ->
-                    val dto = doc.toObject(SaleDto::class.java)
-                    dto?.id = doc.id
-                    dto?.toDomain()
-                } ?: emptyList()
-
-                trySend(salesList)
+            }.filter { sale ->
+                paymentMethod.equals("Todos", ignoreCase = true) ||
+                        sale.paymentMethod.equals(paymentMethod, ignoreCase = true)
             }
 
-        awaitClose { listener.remove() }
+            emit(salesList)
+        } catch (e: Exception) {
+            Log.e("SaleRepo", "Error obteniendo ventas", e)
+            throw e
+        }
     }
 
     override suspend fun getSalesWithDetails(
@@ -115,30 +126,111 @@ class SaleRepositoryImpl @Inject constructor(
         endDate: Date,
         paymentMethod: String
     ): Result<List<Sale>> = runCatching {
-        var query: Query = salesRef
+        val query: Query = salesCollection()
             .whereGreaterThanOrEqualTo("fecha", Timestamp(startDate))
             .whereLessThan("fecha", Timestamp(endDate))
+            .orderBy("fecha", Query.Direction.DESCENDING)
 
-        if (paymentMethod != "Todos") {
-            query = query.whereEqualTo("metodo_pago", paymentMethod)
+        val salesSnap = query.get().await()
+
+        salesSnap.documents.mapNotNull { doc ->
+            try {
+                mapDocumentToSale(doc, fallbackToSubcollection = true)
+            } catch (_: Exception) {
+                null
+            }
+        }.filter { sale ->
+            paymentMethod.equals("Todos", ignoreCase = true) ||
+                    sale.paymentMethod.equals(paymentMethod, ignoreCase = true)
+        }
+    }
+
+    private suspend fun mapDocumentToSale(
+        doc: DocumentSnapshot,
+        fallbackToSubcollection: Boolean
+    ): Sale? {
+        val rawDate = try {
+            doc.getTimestamp("fecha")?.toDate() ?: Date()
+        } catch (_: Exception) {
+            Date()
         }
 
-        val salesSnap = query.orderBy("fecha", Query.Direction.DESCENDING).get().await()
+        val rawPayment = (
+                doc.getString("metodoPago")
+                    ?: doc.getString("metodo_pago")
+                    ?: doc.getString("paymentMethod")
+                    ?: ""
+                ).trim()
 
-        val salesList = mutableListOf<Sale>()
+        val rawTotal = (doc.get("total") as? Number)?.toDouble() ?: 0.0
+        val parsedItems = mutableListOf<SaleItem>()
 
-        for (doc in salesSnap.documents) {
-            val saleDto = doc.toObject(SaleDto::class.java) ?: continue
-            saleDto.id = doc.id
+        val productosRaw = doc.get("productos")
+        if (productosRaw is Map<*, *>) {
+            for ((key, value) in productosRaw) {
+                if (value is Map<*, *>) {
+                    val productId = key?.toString().orEmpty()
+                    val name = value["nombre"]?.toString()
+                        ?: value["name"]?.toString()
+                        ?: "Producto"
+                    val price = (value["precio"] as? Number)?.toDouble()
+                        ?: (value["price"] as? Number)?.toDouble()
+                        ?: 0.0
+                    val quantity = (value["cantidad"] as? Number)?.toInt()
+                        ?: (value["quantity"] as? Number)?.toInt()
+                        ?: 0
+                    val subtotal = (value["subtotal"] as? Number)?.toDouble()
+                        ?: (price * quantity)
 
-            val detailSnap = doc.reference.collection("detalle").get().await()
-            val items = detailSnap.documents.mapNotNull { detailDoc ->
-                detailDoc.toObject(SaleItemDto::class.java)?.toDomain()
+                    parsedItems.add(
+                        SaleItem(
+                            productId = productId,
+                            name = name,
+                            price = price,
+                            quantity = quantity,
+                            subtotal = subtotal
+                        )
+                    )
+                }
+            }
+        }
+
+        if (parsedItems.isEmpty() && fallbackToSubcollection) {
+            val detailSnap = withTimeoutOrNull(4000L) {
+                try {
+                    doc.reference.collection("detalle").get().await()
+                } catch (_: Exception) {
+                    null
+                }
             }
 
-            salesList.add(saleDto.toDomain(items))
+            detailSnap?.documents?.forEach { detailDoc ->
+                try {
+                    detailDoc.toObject(SaleItemDto::class.java)?.toDomain()?.let {
+                        parsedItems.add(it)
+                    }
+                } catch (_: Exception) {
+                }
+            }
         }
 
-        salesList
+        val totalItemsCount = parsedItems.sumOf { it.quantity }.let { sumQty ->
+            if (sumQty > 0) sumQty else ((doc.get("cantidad_productos") as? Number)?.toInt() ?: 0)
+        }
+
+        val effectiveTotal = if (rawTotal > 0.0) {
+            rawTotal
+        } else {
+            parsedItems.sumOf { if (it.subtotal > 0.0) it.subtotal else it.price * it.quantity }
+        }
+
+        return Sale(
+            id = doc.id,
+            total = effectiveTotal,
+            paymentMethod = rawPayment,
+            totalItems = totalItemsCount,
+            date = rawDate,
+            items = parsedItems
+        )
     }
 }

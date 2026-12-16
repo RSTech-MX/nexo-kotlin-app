@@ -12,7 +12,12 @@
           "package_name": "com.example.firebase"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "528650553985-n40pascqm487bkvtc3vfk5f5l7qehju8.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCgThE8-4B7pdvVOpUOLS_mEhiDpeU9USc"
@@ -20,7 +25,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "528650553985-n40pascqm487bkvtc3vfk5f5l7qehju8.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     },
@@ -31,7 +41,20 @@
           "package_name": "com.rstech.inventory"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "528650553985-8iro4e4mmca5paurdvd1i9j1qllgbr3a.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.rstech.inventory",
+            "certificate_hash": "51ae4b699cbb77837d27ee6df6b65b0c208283fb"
+          }
+        },
+        {
+          "client_id": "528650553985-n40pascqm487bkvtc3vfk5f5l7qehju8.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCgThE8-4B7pdvVOpUOLS_mEhiDpeU9USc"
@@ -39,7 +62,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "528650553985-n40pascqm487bkvtc3vfk5f5l7qehju8.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

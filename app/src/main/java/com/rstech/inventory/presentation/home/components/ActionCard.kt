@@ -11,9 +11,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -24,12 +26,16 @@ fun ActionCard(
     icon: ImageVector,
     color: Color,
     background: Color,
-    onTap: () -> Unit
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier,
+    cardWidth: Dp = 140.dp,
+    cardHeight: Dp = 120.dp // <--- AQUÍ CAMBIAS EL ALTO DE TODAS LAS TARJETAS (ej. 105.dp, 120.dp, 140.dp)
 ) {
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(1.05f) // Mantiene la proporción de tarjeta que tenías
+            //.width(cardWidth)
+            .height(cardHeight)
             .clip(RoundedCornerShape(18.dp))
             .clickable { onTap() },
         color = Color.White,
@@ -40,13 +46,13 @@ fun ActionCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.Start
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.Center, // <--- Centra verticalmente
+            horizontalAlignment = Alignment.CenterHorizontally // <--- Centra horizontalmente
         ) {
             // Contenedor del ícono
             Surface(
-                modifier = Modifier.size(45.dp),
+                modifier = Modifier.size(44.dp),
                 color = background,
                 shape = RoundedCornerShape(14.dp)
             ) {
@@ -55,19 +61,23 @@ fun ActionCard(
                         imageVector = icon,
                         contentDescription = null,
                         tint = color,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(23.dp)
                     )
                 }
             }
 
-            // Textos organizados abajo
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Textos centrados
             Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = title,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
                     style = TextStyle(
                         color = Color(0xFF2B3732),
                         fontSize = 14.sp,
@@ -78,6 +88,7 @@ fun ActionCard(
                     text = subtitle,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
                     style = TextStyle(
                         color = Color(0xFF8A958F),
                         fontSize = 11.sp,
